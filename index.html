@@ -1,0 +1,814 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Where is Mimi?</title>
+    <link href="https://fonts.googleapis.com/css2?family=Quicksand:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root { --primary: #0984e3; --secondary: #00cec9; --bg: #f0f3f7; --text: #2d3436; --highlight: #ffeaa7; --wrong: #d63031; --correct: #00b894; --warning: #f39c12; }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        
+        body { 
+            font-family: 'Quicksand', sans-serif; 
+            background: var(--bg); 
+            display: flex; 
+            justify-content: center; 
+            align-items: center; 
+            height: 100dvh; 
+            width: 100vw; 
+            overflow: hidden; 
+            touch-action: none; 
+            
+            /* METİN SEÇİMİNİ VE UZUN BASMAYI ENGELLEME */
+            -webkit-user-select: none; 
+            -moz-user-select: none; 
+            -ms-user-select: none; 
+            user-select: none; 
+            -webkit-touch-callout: none;
+        }
+
+        /* GÖRSELLERİN SÜRÜKLENMESİNİ VE KAYDEDİLMESİNİ ENGELLEME */
+        img {
+            pointer-events: none; 
+            -webkit-user-drag: none;
+        }
+        
+        #app { width: 100%; max-width: 600px; height: 100dvh; background: white; border-radius: 0; box-shadow: 0 15px 35px rgba(0,0,0,0.15); display: flex; flex-direction: column; position: relative; overflow: hidden; }
+        
+        .progress-container { height: 1.5dvh; background: #dfe6e9; width: 100%; flex-shrink: 0; z-index: 20; }
+        #progress-bar { height: 100%; background: linear-gradient(90deg, var(--secondary), var(--primary)); width: 0%; transition: 0.5s ease; }
+        
+        .content-area { padding: 0; flex-grow: 1; overflow-x: hidden; overflow-y: auto; text-align: left; display: flex; flex-direction: column; justify-content: flex-start; position: relative; width: 100%; min-width: 0; }
+        
+        .page-number { position: absolute; top: 2dvh; right: 4vw; font-weight: bold; color: var(--primary); background: rgba(255,255,255,0.95); padding: 1dvh 3vw; border-radius: 20px; box-shadow: 0 4px 15px rgba(0,0,0,0.2); z-index: 10; font-size: clamp(1rem, 2.2dvh, 1.2rem); }
+
+        /* --- HİKAYE EKRANI --- */
+        #story-screen { flex-grow: 1; display: flex; flex-direction: column; justify-content: flex-start; width: 100%; min-width: 0; overflow-x: hidden; }
+        .story-img { width: 100%; max-height: 38dvh; aspect-ratio: 16/9; object-fit: cover; display: block; flex-shrink: 0; }
+        
+        /* HİKAYE YAZI DÜZENİ */
+        .story-text { padding: 2dvh 5vw; font-size: clamp(1.2rem, 3dvh, 1.5rem); line-height: 1.6; color: var(--text); flex-grow: 1; display: flex; flex-direction: column; justify-content: center; width: 100%; min-width: 0; box-sizing: border-box; }
+        .dialogue-wrapper { margin-bottom: 2dvh; width: 100%; min-width: 0; display: block; white-space: normal; overflow-wrap: break-word; word-wrap: break-word; }
+        
+        .karaoke-line { 
+            border-radius: 8px; 
+            transition: background-color 0.2s ease; 
+            padding: 0.2dvh 0.5vw; 
+            display: block; 
+            width: 100%; 
+            word-break: break-word; 
+            box-decoration-break: clone; 
+            -webkit-box-decoration-break: clone; 
+        }
+        .karaoke-active { background-color: var(--highlight); }
+        
+        /* İLK DEFA GÖRÜNEN HEDEF KELİMELER İÇİN (Altı Çizili Mavi) */
+        .dict-word { font-weight: bold; color: var(--primary); border-bottom: 2px dashed var(--primary); cursor: pointer; padding: 0 1px; display: inline; border-radius: 4px; transition: background 0.2s; }
+        .dict-word:hover { background: #e7f3fc; }
+        
+        /* HİKAYEDEKİ DİĞER TÜM KELİMELER İÇİN (Normal Görünüm ama Tıklanabilir) */
+        .clickable-word { cursor: pointer; padding: 0 1px; display: inline; border-radius: 4px; transition: color 0.2s, background 0.2s; color: inherit; }
+        .clickable-word:hover { background: #e7f3fc; color: var(--primary); }
+
+        /* SÖZLÜK MODAL */
+        #word-modal { display: none; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); 
+                      background: white; border: 3px solid var(--primary); padding: 3dvh 5vw; border-radius: 20px; 
+                      box-shadow: 0 15px 50px rgba(0,0,0,0.6); z-index: 100; text-align: center; width: 85%; max-width: 380px; animation: pop 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275); }
+        #word-modal h3 { margin: 0; font-size: clamp(1.3rem, 3dvh, 1.6rem); }
+        #word-modal p { font-size: clamp(1rem, 2.5dvh, 1.2rem); margin: 2dvh 0; line-height: 1.5; }
+        .modal-btns { display: flex; justify-content: space-around; gap: 2vw; }
+        .modal-btns button { flex: 1; padding: 1.5dvh 0; border: none; border-radius: 12px; font-weight: bold; font-size: clamp(1rem, 2.2dvh, 1.2rem); cursor: pointer; color: white; transition: 0.2s; }
+        .btn-tts { background: var(--secondary); }
+        .btn-close { background: var(--primary); }
+
+        /* --- ORTAK OYUN VE MENÜ ALANLARI --- */
+        #game-menu-screen, #game-play-area, #game-result-screen, #learn-menu-screen, #learn-content-screen { padding: 2dvh 5vw; flex-grow: 1; display: flex; flex-direction: column; justify-content: center; width: 100%; min-width: 0; overflow-x: hidden; }
+        .game-menu-btn { display: flex; align-items: center; justify-content: center; text-align: center; width: 100%; padding: 2dvh 0; margin-bottom: 1.5dvh; background: var(--primary); color: white; border: none; border-radius: 15px; font-size: clamp(1.1rem, 2.8dvh, 1.3rem); cursor: pointer; font-weight: bold; line-height: 1.3; box-shadow: 0 4px 10px rgba(9, 132, 227, 0.2); transition: 0.2s; }
+        .game-menu-btn:active { transform: scale(0.98); }
+        
+        .back-to-menu { background: #ff7675; color: white; border: none; padding: 1.5dvh 0; border-radius: 12px; cursor: pointer; margin-bottom: 2dvh; font-weight: bold; width: 100%; flex-shrink: 0; font-size: clamp(1rem, 2.2dvh, 1.1rem); box-shadow: 0 4px 10px rgba(255, 118, 117, 0.3); transition: 0.2s; }
+        .back-to-menu:active { transform: scale(0.98); }
+        
+        .quiz-title { color: var(--primary); text-align: center; margin-top: 0; font-size: clamp(1.2rem, 3dvh, 1.5rem); margin-bottom: 1.5dvh; }
+        .stars { font-size: clamp(2.5rem, 6dvh, 3.5rem); text-align: center; margin: 2dvh 0; color: #f1c40f; text-shadow: 0 2px 10px rgba(241, 196, 15, 0.3); }
+
+        /* ÖĞRENME BÖLÜMÜ */
+        .learn-box { background: #fdfdfd; border: 2px solid #dfe6e9; border-radius: 15px; padding: 2dvh 4vw; font-size: clamp(1rem, 2.5dvh, 1.25rem); line-height: 1.5; color: var(--text); flex-grow: 1; overflow-y: auto; }
+        .learn-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5dvh; text-align: center; margin-top: 1.5dvh; }
+        .learn-card { background: #e7f3fc; padding: 1.5dvh; border-radius: 12px; box-shadow: 0 2px 5px rgba(0,0,0,0.05); display: flex; flex-direction: column; justify-content: center; }
+
+        /* ÇOKTAN SEÇMELİ HEDEF KELİME STİLİ */
+        .mcq-target-word { font-size: clamp(1.6rem, 4dvh, 2.2rem); font-weight: bold; text-align: center; margin: 1dvh 0 3dvh 0; color: white; background: linear-gradient(135deg, #0984e3, #74b9ff); padding: 2.5dvh 1vw; border-radius: 15px; box-shadow: 0 8px 20px rgba(9, 132, 227, 0.3); letter-spacing: 1px; word-wrap: break-word; }
+        
+        .quiz-question { font-size: clamp(1.1rem, 2.8dvh, 1.4rem); font-weight: bold; text-align: center; margin: 1dvh 0; color: #2d3436; transition: 0.3s; padding: 2dvh 3vw; border-radius: 12px; border: 2px solid #dfe6e9; background: #fdfdfd; width: 100%; word-wrap: break-word; overflow-wrap: break-word; }
+        .wrong-border { border-color: var(--wrong) !important; box-shadow: 0 0 15px rgba(214, 48, 49, 0.3); } 
+        .option-btn { width: 100%; padding: 1.8dvh 0; margin-bottom: 1.5dvh; background: white; border: 2px solid #dfe6e9; border-radius: 12px; font-size: clamp(1.1rem, 2.6dvh, 1.3rem); cursor: pointer; transition: 0.2s; font-weight: bold; }
+        .option-btn.correct { background: var(--correct); color: white; border-color: var(--correct); }
+        .option-btn.wrong { background: var(--wrong); color: white; border-color: var(--wrong); }
+
+        .tf-actions { display: flex; gap: 2vw; margin-top: 1dvh; }
+        .btn-next-question, .btn-explain, .btn-explain-true { color: white; border: none; padding: 1.5dvh 0; border-radius: 12px; font-weight: bold; font-size: clamp(1rem, 2.5dvh, 1.2rem); cursor: pointer; flex: 1; transition: 0.2s; }
+        .btn-next-question { background: var(--primary); }
+        .btn-explain { background: var(--warning); }
+        .btn-explain-true { background: var(--correct); }
+        .tf-actions button:active { transform: scale(0.95); }
+
+        /* EŞLEŞTİRME OYUNU */
+        .matching-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5dvh; flex-grow: 1; align-content: center; }
+        .match-box { padding: 1dvh 1vw; background: #fdfdfd; border: 2px solid #b2bec3; border-radius: 12px; text-align: center; font-weight: bold; cursor: pointer; font-size: clamp(1rem, 2.5dvh, 1.2rem); display: flex; align-items: center; justify-content: center; min-height: 8dvh; user-select: none; transition: 0.2s; word-wrap: break-word; }
+        .match-box.selected { border-color: var(--primary); background: #e7f3fc; transform: scale(1.03); }
+        .match-box.matched { visibility: hidden; }
+        
+        .particle { position: absolute; pointer-events: none; animation: floatUp 1s ease-out forwards; font-size: 1.5rem; z-index: 999; }
+        @keyframes floatUp { 0% { opacity: 1; transform: translateY(0) scale(1) rotate(0deg); } 100% { opacity: 0; transform: translateY(-60px) scale(1.5) rotate(45deg); } }
+        @keyframes shake { 0%, 100% { transform: translateX(0); } 20%, 60% { transform: translateX(-5px); } 40%, 80% { transform: translateX(5px); } }
+        .shake-wrong { animation: shake 0.4s; background: var(--wrong) !important; color: white !important; border-color: var(--wrong) !important; }
+
+        /* CÜMLE DİZME OYUNU */
+        .sentence-img { width: auto; max-height: 20dvh; aspect-ratio: 1/1; object-fit: cover; border-radius: 50%; margin: 0 auto 1.5dvh auto; display: block; border: 4px solid var(--secondary); flex-shrink: 0; }
+        .dialogue-box { background: #f1f2f6; padding: 2dvh; border-radius: 15px; margin-bottom: 2dvh; font-size: clamp(1.1rem, 2.8dvh, 1.3rem); line-height: 1.5; border-left: 5px solid var(--primary); flex-shrink: 0; width: 100%; word-wrap: break-word; }
+        .drop-area { display: inline-block; min-width: 60px; min-height: 3dvh; border-bottom: 3px solid var(--primary); padding: 0 1vw; color: var(--primary); font-weight: bold; }
+        .word-bank { display: flex; flex-wrap: wrap; gap: 1.5dvh; justify-content: center; align-content: flex-start; }
+        .word-chip { padding: 1.5dvh 3vw; background: white; border: 2px solid var(--primary); border-radius: 20px; font-weight: bold; cursor: pointer; color: var(--primary); font-size: clamp(1.1rem, 2.6dvh, 1.3rem); user-select: none; transition: 0.2s; }
+        .word-chip:active { transform: scale(0.95); }
+
+        /* KONTROLLER */
+        .controls { display: flex; justify-content: space-between; align-items: center; padding: 2dvh 4vw; background: #fdfdfd; border-top: 1px solid #eee; flex-shrink: 0; z-index: 20; height: 10dvh; width: 100%; }
+        button.nav-btn { padding: 1.5dvh 4vw; border: none; border-radius: 50px; cursor: pointer; font-weight: bold; font-size: clamp(1.1rem, 2.5dvh, 1.3rem); transition: 0.2s; display: flex; align-items: center; justify-content: center; }
+        .btn-audio { background: var(--secondary); color: white; box-shadow: 0 4px 10px rgba(0, 206, 201, 0.3); }
+        .btn-next { background: var(--primary); color: white; box-shadow: 0 4px 10px rgba(9, 132, 227, 0.3); }
+        .btn-games-red { background: var(--wrong); color: white; display: none; box-shadow: 0 4px 10px rgba(214, 48, 49, 0.3); } 
+        button:disabled { opacity: 0.5; cursor: not-allowed; box-shadow: none; transform: none !important; }
+        @keyframes pop { from { transform: translate(-50%, -40%) scale(0.8); opacity: 0; } to { transform: translate(-50%, -50%) scale(1); opacity: 1; } }
+    </style>
+</head>
+<body>
+
+<div id="app">
+    <div class="progress-container"><div id="progress-bar"></div></div>
+    
+    <div class="content-area">
+        <div id="story-screen">
+            <div id="page-indicator" class="page-number">1</div>
+            <img id="main-image" src="" class="story-img" onerror="this.src='data:image/svg+xml;utf8,<svg xmlns=\'http://www.w3.org/2000/svg\' width=\'400\' height=\'250\'><rect width=\'100%\' height=\'100%\' fill=\'%23eee\'/><text x=\'50%\' y=\'50%\' font-size=\'20\' text-anchor=\'middle\' fill=\'%23999\'>Gorsel Bulunamadi</text></svg>'">
+            <div id="story-display" class="story-text"></div>
+        </div>
+
+        <div id="learn-menu-screen" style="display:none;">
+            <button class="back-to-menu" onclick="goToStoryStart()">⬅ Kapak Sayfasına Dön</button>
+            <h2 style="color:var(--primary); text-align:center; font-size: clamp(1.8rem, 4.5dvh, 2.2rem); margin-top: 0;">📚 Öğren / Learn</h2>
+            <p style="text-align:center; font-size:clamp(1.1rem, 2.5dvh, 1.3rem); margin-bottom: 3dvh;">Hangi konuyu öğrenmek istersin?</p>
+            <div style="display:flex; gap:3vw;">
+                <button class="game-menu-btn" style="flex:1; background:#00b894; height:18dvh; flex-direction:column;" onclick="showLearnContent('grammar')"><span>✨</span><span>Have got</span><span>Has got</span></button>
+                <button class="game-menu-btn" style="flex:1; background:#0984e3; height:18dvh; flex-direction:column;" onclick="showLearnContent('vocabulary')"><span>🏠🐾</span><span>Ev &</span><span>Hayvanlar</span></button>
+            </div>
+        </div>
+
+        <div id="learn-content-screen" style="display:none;">
+            <button class="back-to-menu" onclick="showLearnMenu()">⬅ Öğrenme Menüsüne Dön</button>
+            <div id="learn-content-box" class="learn-box"></div>
+        </div>
+
+        <div id="game-menu-screen" style="display:none;">
+            </div>
+
+        <div id="game-play-area" style="display:none;">
+            <button class="back-to-menu" onclick="showGameMenu()">⬅ Menüye Dön</button>
+            <div id="game-content" style="flex-grow: 1; display: flex; flex-direction: column; justify-content: center; width: 100%; min-width: 0;"></div>
+        </div>
+
+        <div id="game-result-screen" style="display:none;">
+            <button class="back-to-menu" onclick="showGameMenu()">⬅ Menüye Dön</button>
+            <h2 style="margin: 0; font-size: clamp(2rem, 5dvh, 2.5rem);">Game Over!</h2>
+            <div id="result-stars" class="stars"></div>
+            <p id="result-score-text" style="font-size:clamp(1.4rem, 3.5dvh, 1.8rem); font-weight:bold; color: var(--primary); margin-bottom: 3dvh;"></p>
+            <button id="result-try-again" class="game-menu-btn" style="display:none; background:var(--wrong);" onclick="retryCurrentGame()">Try Again 🔄</button>
+        </div>
+    </div>
+
+    <div id="word-modal"></div>
+    
+    <div class="controls" id="main-controls">
+        <button id="prev-btn" class="nav-btn" onclick="prevPage()">⬅ Geri</button>
+        <button id="audio-btn" class="nav-btn btn-audio" onclick="playAudio()">🔊 Dinle</button>
+        <div style="display:flex; gap:2vw;">
+            <button id="games-cover-btn" class="nav-btn btn-games-red" onclick="goToGames()">🎮 Oyunlar</button>
+            <button id="next-btn" class="nav-btn btn-next" onclick="nextPage()">İleri ➔</button>
+        </div>
+    </div>
+</div>
+
+<audio id="audio-player"></audio>
+<audio id="sfx-click" src="audio/click.mp3"></audio>
+<audio id="sfx-correct" src="audio/correct.mp3"></audio>
+<audio id="sfx-wrong" src="audio/wrong.mp3"></audio>
+
+<script>
+    let bestScores = { mcq: -1, match: -1, sentence: -1, tf: -1 }; 
+
+    const storyData = {
+        0: { text: "WHERE IS MIMI?", img: "images/kapak.png", audio: "audio/kapak.mp3" },
+        1: { text: "", img: "images/preface.png", audio: "" },
+        2: { text: "This is Aras. He has got a lovely family. They have got a nice house with a big garden.", img: "images/page1.png", audio: "audio/page1.mp3" },
+        3: { text: "They have got five pets: a dog, a cat, a rabbit, a bird, and a goldfish.", img: "images/page2.png", audio: "audio/page2.mp3" },
+        4: { text: "Max the dog is big and funny. It has got big paws and a long tail.", img: "images/page3.png", audio: "audio/page3.mp3" },
+        5: { text: "Mimi the cat is small and cute. It has got lovely whiskers and claws.", img: "images/page4.png", audio: "audio/page4.mp3" },
+        6: { text: "Fluffy the rabbit is white. It has got a small tail.", img: "images/page5.png", audio: "audio/page5.mp3" },
+        7: { text: "Odie the bird is green. It has got a pink beak.", img: "images/page6.png", audio: "audio/page6.mp3" },
+        8: { text: "Bubble the goldfish is orange. It has got a beautiful tail.", img: "images/page7.png", audio: "audio/page7.mp3" },
+        9: { text: "One morning, Aras wakes up and shouts, “Mum! Mum! Mimi is not here! Where is it?” Mum looks in the bedroom. Fluffy is on the bed, but there is no cat!", img: "images/page8.png", audio: "audio/page8.mp3" },
+        10: { text: "Dad looks in the kitchen. Mimi’s food is there, but there is no cat!", img: "images/page9.png", audio: "audio/page9.mp3" },
+        11: { text: "Aras looks in the bathroom. Sorry, but there is no cat!", img: "images/page10.png", audio: "audio/page10.mp3" },
+        12: { text: "“Where’s Mimi?” asks Aras. “Is it in the sitting room?” They look under the sofa. Mimi’s ball is there, but there is no cat!", img: "images/page11.png", audio: "audio/page11.mp3" },
+        13: { text: "They look in the dining room. Odie the bird is on the coffee table, but there is no cat!", img: "images/page12.png", audio: "audio/page12.mp3" },
+        14: { text: "They look in the garden. They look on the balcony. They even look inside the dollhouse! But there is no cat.", img: "images/page13.png", audio: "audio/page13.mp3" },
+        15: { text: "Suddenly, they hear a sound. “Woof! Woof!” Max the dog points to the tree. Surprise! Mimi is in the tree!", img: "images/page14.png", audio: "audio/page14.mp3" },
+        16: { text: "THE END.", img: "images/sonkapak.png", audio: "" }
+    };
+
+    const socialLinksHtml = `
+        <div style="display:flex; flex-direction:column; align-items:center; gap:1.2dvh; width:100%; margin-top: auto;">
+            <a href="https://youtu.be/VtUqZYfq_To" target="_blank" style="display:inline-flex; align-items:center; background:#ff0000; color:white; text-decoration:none; padding:1dvh 0; border-radius:10px; font-weight:bold; font-size:clamp(0.9rem, 2.2dvh, 1.1rem); box-shadow: 0 4px 10px rgba(255,0,0,0.3); width: 80%; max-width: 260px; justify-content: center;">
+                <svg style="width:20px; height:20px; margin-right:8px;" viewBox="0 0 24 24" fill="currentColor"><path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/></svg>
+                Watch The Video
+            </a>
+            <a href="https://www.instagram.com/ibrahimGurkanBozkurtELT" target="_blank" style="display:inline-flex; align-items:center; background:linear-gradient(45deg, #f09433 0%, #e6683c 25%, #dc2743 50%, #cc2366 75%, #bc1888 100%); color:white; text-decoration:none; padding:1dvh 0; border-radius:10px; font-weight:bold; font-size:clamp(0.9rem, 2.2dvh, 1.1rem); box-shadow: 0 4px 10px rgba(220,39,67,0.3); width: 80%; max-width: 260px; justify-content: center;">
+                <svg style="width:20px; height:20px; margin-right:8px;" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069zM12 0C8.741 0 8.333.014 7.053.072 2.695.272.273 2.69.073 7.052.014 8.333 0 8.741 0 12c0 3.259.014 3.668.072 4.948.2 4.358 2.618 6.78 6.98 6.98C8.333 23.986 8.741 24 12 24c3.259 0 3.668-.014 4.948-.072 4.354-.2 6.782-2.618 6.979-6.98.059-1.28.073-1.689.073-4.948 0-3.259-.014-3.667-.072-4.947-.196-4.354-2.617-6.78-6.979-6.98C15.668.014 15.259 0 12 0zm0 5.838a6.162 6.162 0 100 12.324 6.162 6.162 0 000-12.324zM12 16a4 4 0 110-8 4 4 0 010 8zm6.406-11.845a1.44 1.44 0 100 2.881 1.44 1.44 0 000-2.881z"/></svg>
+                @ibrahimGurkanBozkurtELT
+            </a>
+        </div>
+    `;
+
+    // SADECE altı çizili ve mavi olacak kelimeler (ilk görüldüklerinde)
+    const highlightWords = ["balcony", "ball", "beak", "bird", "cat", "claw", "claws", "coffee_table", "cute", "dining_room", "dog", "dollhouse", "even", "food", "funny", "garden", "goldfish", "hear", "look", "looks", "paw", "paws", "pet", "pets", "point", "points", "rabbit", "shout", "shouts", "sitting_room", "sound", "suddenly", "surprise", "tail", "tree", "under", "whisker", "whiskers"];
+    
+    // Oyun/Test bölümü için odaklanılacak kelimeler
+    const gameTargetWords = ["balcony", "bathroom", "beak", "bed", "bedroom", "bird", "cat", "claw", "coffee_table", "dining_room", "dog", "dollhouse", "garden", "goldfish", "kitchen", "paw", "pet", "rabbit", "sitting_room", "sofa", "tail", "whisker"];
+
+    // Kapsamlı sözlük
+    const dictionary = {
+        "balcony": "balkon", "ball": "top", "beak": "gaga", "bird": "kuş", "cat": "kedi", 
+        "claw": "pençe", "claws": "pençeler", "coffee_table": "sehpa", "cute": "sevimli", 
+        "dining_room": "yemek odası", "dog": "köpek", "dollhouse": "oyun evi", "even": "hatta, bile", 
+        "food": "yiyecek", "funny": "komik", "garden": "bahçe", "goldfish": "Japon balığı", 
+        "hear": "duymak", "look": "bakmak", "looks": "bakar", "paw": "pati", "paws": "patiler", 
+        "pet": "evcil hayvan", "pets": "evcil hayvanlar", "point": "işaret etmek", "points": "işaret eder", 
+        "rabbit": "tavşan", "shout": "bağırmak", "shouts": "bağırır", "sitting_room": "oturma odası", 
+        "sound": "ses", "suddenly": "aniden", "surprise": "sürpriz", "tail": "kuyruk", 
+        "tree": "ağaç", "under": "altında", "whisker": "bıyık", "whiskers": "bıyıklar",
+        "aras": "Erkek ismi", "mum": "Anne", "dad": "Baba", "max": "Köpek ismi", "mimi": "Kedi ismi", 
+        "fluffy": "Tavşan ismi", "odie": "Kuş ismi", "bubble": "Balık ismi", "beautiful": "güzel", 
+        "lovely": "sevimli/hoş", "nice": "hoş", "big": "büyük", "small": "küçük", "long": "uzun", 
+        "white": "beyaz", "green": "yeşil", "pink": "pembe", "orange": "turuncu", "house": "ev", 
+        "bedroom": "yatak odası", "bed": "yatak", "bathroom": "banyo", "kitchen": "mutfak", 
+        "sofa": "kanepe", "here": "burada", "there": "orada", "where": "nerede", "home": "ev",
+        "this": "bu", "is": "dır/dir", "he": "o (erkek)", "it": "o (cansız/hayvan)", "a": "bir",
+        "family": "aile", "they": "onlar", "have_got": "sahip olmak", "has_got": "sahip olmak",
+        "with": "ile", "five": "beş", "and": "ve", "the": "belirteç (o)", "one": "bir", "morning": "sabah",
+        "wakes_up": "uyanır", "not": "değil", "but": "ama/fakat", "no": "hayır/yok", "are": "dır/dir",
+        "in": "içinde", "on": "üzerinde", "inside": "içinde", "asks": "sorar", "sorry": "üzgünüm",
+        "of": "aitlik eki", "parts": "bölümler"
+    };
+
+    const firstOccurrences = {};
+    function calculateFirstOccurrences() {
+        for (let page = 2; page <= 15; page++) {
+            let text = storyData[page].text.toLowerCase()
+                        .replace(/coffee table/gi, "coffee_table")
+                        .replace(/dining room/gi, "dining_room")
+                        .replace(/sitting room/gi, "sitting_room")
+                        .replace(/have got/gi, "have_got")
+                        .replace(/has got/gi, "has_got")
+                        .replace(/wakes up/gi, "wakes_up")
+                        .replace(/[.,!?;:’'“”"()\-]/g, ""); 
+            let words = text.split(/\s+/);
+            words.forEach(w => {
+                if (w && firstOccurrences[w] === undefined) {
+                    firstOccurrences[w] = page;
+                }
+            });
+        }
+    }
+    calculateFirstOccurrences();
+
+    function playSFX(type) { const sfx = document.getElementById('sfx-' + type); if (sfx) { sfx.currentTime = 0; sfx.play().catch(()=>{}); } }
+
+    function formatModalTitle(word) {
+        const exactTitles = {
+            "have_got": "have got",
+            "has_got": "has got",
+            "wakes_up": "wakes up",
+            "coffee_table": "coffee table",
+            "dining_room": "dining room",
+            "sitting_room": "sitting room"
+        };
+        if (exactTitles[word.toLowerCase()]) return exactTitles[word.toLowerCase()];
+
+        const properNouns = ["aras", "mum", "dad", "max", "mimi", "fluffy", "odie", "bubble"];
+        let w = word.toLowerCase();
+        if (properNouns.includes(w)) { return w.charAt(0).toUpperCase() + w.slice(1); }
+        return w;
+    }
+
+    function formatGameWord(word) {
+        if (!word) return ""; 
+        return formatModalTitle(word); 
+    }
+
+    let currentPage = 0;
+    const totalPages = 17; 
+    let activeGameType = "";
+
+    function updateUI() {
+        hideAllScreens();
+        document.getElementById('progress-bar').style.width = `${(currentPage / (totalPages - 1)) * 100}%`;
+        document.getElementById('main-controls').style.display = 'flex';
+        
+        if (currentPage === 17) {
+            showGameMenu();
+            document.getElementById('main-controls').style.display = 'none';
+        } else {
+            const data = storyData[currentPage];
+            const storyDisplay = document.getElementById('story-display');
+            const mainImg = document.getElementById('main-image');
+            const audioBtn = document.getElementById('audio-btn');
+            const gamesCoverBtn = document.getElementById('games-cover-btn');
+            const pageInd = document.getElementById('page-indicator');
+            
+            document.getElementById('story-screen').style.display = 'flex';
+            mainImg.src = data.img;
+            document.getElementById('audio-player').src = data.audio || "";
+            
+            if (currentPage === 0) {
+                audioBtn.style.display = 'none';
+                gamesCoverBtn.style.display = 'flex';
+            } else if (currentPage === 1) {
+                audioBtn.style.display = 'none';
+                gamesCoverBtn.style.display = 'none';
+            } else {
+                audioBtn.style.display = 'flex';
+                audioBtn.disabled = !data.audio;
+                gamesCoverBtn.style.display = 'none';
+            }
+
+            pageInd.innerText = (currentPage + 1);
+            mainImg.style.aspectRatio = '16/9';
+            mainImg.style.flexGrow = '0';
+            mainImg.style.minHeight = 'auto';
+            mainImg.style.objectFit = 'cover';
+
+            if (currentPage === 0) { 
+                storyDisplay.style.display = 'flex';
+                pageInd.style.display = 'block';
+                storyDisplay.innerHTML = `
+                    <div style="text-align:center; font-size:clamp(1.8rem, 4.5dvh, 2.5rem); font-weight:bold; color:var(--primary); margin-top:2dvh;">${data.text}</div>
+                    <div style="text-align:center; font-size:clamp(1.2rem, 3dvh, 1.5rem); font-weight:bold; color:#636e72; margin-top:0.5dvh; margin-bottom: 2dvh;">Year 2 Book 4</div>
+                    <div style="display:flex; justify-content:center; gap:2vw; margin-bottom: auto;">
+                        <button class="game-menu-btn" style="background:var(--secondary); width:auto; padding:1dvh 3vw; font-size:clamp(0.9rem, 2.2dvh, 1.1rem); box-shadow:0 4px 10px rgba(0, 206, 201, 0.4); margin:0;" onclick="showLearnMenu()">📖 Öğren</button>
+                    </div>
+                    ${socialLinksHtml}
+                `;
+            } else if (currentPage === 1) { 
+                storyDisplay.style.display = 'none';
+                storyDisplay.innerHTML = "";
+                mainImg.style.aspectRatio = 'auto'; 
+                mainImg.style.flexGrow = '1';
+                mainImg.style.maxHeight = '100%';
+                mainImg.style.objectFit = 'contain';
+                pageInd.style.display = 'block'; 
+            } else if (currentPage === 16) { 
+                storyDisplay.style.display = 'flex';
+                storyDisplay.style.textAlign = "center";
+                pageInd.style.display = 'block';
+                storyDisplay.innerHTML = `
+                    <div style="font-size:clamp(2rem, 5dvh, 3rem); font-weight:bold; color:var(--primary); margin: 2dvh 0;">${data.text}</div>
+                    <div style="font-size:clamp(1.1rem, 2.5dvh, 1.3rem); color:var(--text); font-weight:bold;">Hikayenin Videosunu izlemek için tıkla</div>
+                    ${socialLinksHtml}
+                `;
+            } else { 
+                storyDisplay.style.display = 'flex';
+                storyDisplay.style.textAlign = "left";
+                pageInd.style.display = 'block';
+                storyDisplay.innerHTML = processText(data.text, currentPage);
+            }
+            
+            document.getElementById('prev-btn').disabled = (currentPage === 0);
+            document.getElementById('next-btn').innerHTML = (currentPage === 16) ? "Menü 🎮" : "İleri ➔";
+        }
+    }
+
+    function processText(rawText, pageIndex) {
+        let text = rawText.replace(/coffee table/gi, "coffee_table")
+                          .replace(/dining room/gi, "dining_room")
+                          .replace(/sitting room/gi, "sitting_room")
+                          .replace(/have got/gi, "have_got")
+                          .replace(/has got/gi, "has_got")
+                          .replace(/wakes up/gi, "wakes_up");
+                          
+        let lines = text.split('\n');
+        
+        return lines.map(line => {
+            let wordsArr = line.split(" ");
+            let wordsHtml = wordsArr.map((word, i) => {
+                if(!word) return "";
+                let clean = word.toLowerCase().replace(/[.,!?;:’'“”"()\-]/g, ""); 
+                let displayWord = word.replace(/_/g, " ");
+
+                let isFirstOccurrence = (firstOccurrences[clean] === pageIndex);
+                
+                let highlightClass = isFirstOccurrence && highlightWords.includes(clean) ? 'dict-word' : 'clickable-word';
+
+                return `<span class="${highlightClass}" onclick="showMeaning('${clean}')">${displayWord}</span>`;
+            }).join(" ");
+            
+            return `<div class="dialogue-wrapper"><span class="karaoke-line">${wordsHtml}</span></div>`;
+        }).join("");
+    }
+
+    function showMeaning(word) {
+        playSFX('click');
+        const modal = document.getElementById('word-modal');
+        const translation = dictionary[word] || "Çeviri bulunamadı.";
+        modal.innerHTML = `<h3 style="color:var(--primary)">${formatModalTitle(word)}</h3><p>${translation}</p>
+            <div class="modal-btns"><button class="btn-tts" onclick="speakWordTTS('${formatModalTitle(word).replace(/'/g, "\\'")}')">🔊 Dinle</button><button class="btn-close" onclick="closeModal()">Kapat</button></div>`;
+        modal.style.display = 'block';
+    }
+
+    function showExplanationModal(title, text) {
+        playSFX('click');
+        const modal = document.getElementById('word-modal');
+        const titleColor = title.includes('✅') ? 'var(--correct)' : 'var(--warning)';
+        modal.innerHTML = `<h3 style="color:${titleColor}">${title}</h3><p style="font-size: clamp(1rem, 2.5dvh, 1.2rem); text-align: left;">${text}</p>
+            <div class="modal-btns"><button class="btn-close" onclick="closeModal()">Anladım</button></div>`;
+        modal.style.display = 'block';
+    }
+
+    function closeModal() { playSFX('click'); document.getElementById('word-modal').style.display = 'none'; }
+    function speakWordTTS(text) {
+        if ('speechSynthesis' in window) { let msg = new SpeechSynthesisUtterance(text); msg.lang = 'en-US'; window.speechSynthesis.speak(msg); } 
+        else alert("Seslendirme desteklenmiyor.");
+    }
+    function nextPage() { playSFX('click'); if(currentPage < totalPages) { currentPage++; updateUI(); } }
+    function prevPage() { playSFX('click'); if(currentPage > 0) { currentPage--; updateUI(); } }
+    function goToGames() { playSFX('click'); currentPage = 17; updateUI(); }
+    function goToStoryStart() { playSFX('click'); currentPage = 0; updateUI(); }
+
+    const audio = document.getElementById('audio-player');
+    function playAudio() { if(audio.src) audio.play(); }
+    
+    function getKaraokeTimings(page, duration, numLines) {
+        let defaultTime = duration / numLines; let timings = [];
+        for(let i=0; i<numLines; i++) timings.push(i * defaultTime);
+        return timings;
+    }
+
+    audio.addEventListener('timeupdate', () => {
+        if(!audio.duration || currentPage < 2 || currentPage > 15) return; 
+        const lines = document.querySelectorAll('.karaoke-line'); if(lines.length === 0) return;
+        let currentTime = audio.currentTime; const timings = getKaraokeTimings(currentPage, audio.duration, lines.length);
+        let currentIndex = 0; for(let i=0; i<timings.length; i++) { if(currentTime >= timings[i]) currentIndex = i; }
+        lines.forEach((line, index) => {
+            if(index === currentIndex) line.classList.add('karaoke-active'); else line.classList.remove('karaoke-active');
+        });
+    });
+
+    function showLearnMenu() {
+        playSFX('click'); hideAllScreens();
+        document.getElementById('learn-menu-screen').style.display = 'flex';
+    }
+
+    function showLearnContent(type) {
+        playSFX('click');
+        document.getElementById('learn-menu-screen').style.display = 'none';
+        const box = document.getElementById('learn-content-box');
+        
+        if(type === 'grammar') {
+            box.innerHTML = `
+                <h3 style="color:var(--primary); text-align:center; margin-top:0; font-size:clamp(1.4rem, 3.5dvh, 1.8rem);">Have got & Has got</h3>
+                <p style="text-align:center; font-weight:bold; font-size:clamp(1rem, 2.4dvh, 1.2rem);">Sahip olduğumuz özellikleri (mavi gözler gibi), aile üyelerimizi (erkek kardeş gibi) veya eşyalarımızı anlatmak çok kolay!</p>
+                <p>🌟 Kendimden (<strong>I</strong>), bizden (<strong>We</strong>) veya onlardan (<strong>They</strong>) bahsederken <strong>HAVE GOT</strong> kullanırız.</p>
+                <p style="background:white; padding:1.5dvh; border-radius:10px; border-left: 4px solid var(--secondary);">👉 <em>Örnek:</em> They <strong>have got</strong> five pets. <br><span style="font-size:clamp(0.9rem, 2dvh, 1rem); color:#636e72;">(Onların beş evcil hayvanı var.)</span></p>
+                <p>🌟 Tek bir başkasından (o kız [<strong>She</strong>], o erkek [<strong>He</strong>] veya o kedi [<strong>It</strong>]) bahsederken <strong>HAS GOT</strong> kullanırız.</p>
+                <p style="background:white; padding:1.5dvh; border-radius:10px; border-left: 4px solid var(--secondary);">👉 <em>Örnek:</em> It <strong>has got</strong> a small tail. <br><span style="font-size:clamp(0.9rem, 2dvh, 1rem); color:#636e72;">(Onun küçük bir kuyruğu var.)</span></p>
+                <div style="background:#ffeaa7; padding:2dvh; border-radius:10px; text-align:center; font-weight:bold; color:var(--text); margin-top:2dvh;">
+                    ✨ Özet:<br>Ben, biz, onlar ➡ HAVE GOT<br>Tek bir "o" ➡ HAS GOT
+                </div>
+            `;
+        } else if(type === 'vocabulary') {
+            box.innerHTML = `
+                <h3 style="color:var(--primary); text-align:center; margin-top:0; font-size:clamp(1.4rem, 3dvh, 1.6rem);">🏡 My House (Evim)</h3>
+                <div class="learn-grid">
+                    <div class="learn-card"><strong>House / Home</strong><span style="font-size:clamp(0.9rem, 2dvh, 1rem); color:#636e72;">Ev</span></div>
+                    <div class="learn-card"><strong>Sitting Room</strong><span style="font-size:clamp(0.9rem, 2dvh, 1rem); color:#636e72;">Oturma Odası</span></div>
+                    <div class="learn-card"><strong>Dining Room</strong><span style="font-size:clamp(0.9rem, 2dvh, 1rem); color:#636e72;">Yemek Odası</span></div>
+                    <div class="learn-card"><strong>Kitchen</strong><span style="font-size:clamp(0.9rem, 2dvh, 1rem); color:#636e72;">Mutfak</span></div>
+                    <div class="learn-card"><strong>Bedroom</strong><span style="font-size:clamp(0.9rem, 2dvh, 1rem); color:#636e72;">Yatak Odası</span></div>
+                    <div class="learn-card"><strong>Bathroom</strong><span style="font-size:clamp(0.9rem, 2dvh, 1rem); color:#636e72;">Banyo</span></div>
+                    <div class="learn-card"><strong>Garden</strong><span style="font-size:clamp(0.9rem, 2dvh, 1rem); color:#636e72;">Bahçe</span></div>
+                    <div class="learn-card"><strong>Balcony</strong><span style="font-size:clamp(0.9rem, 2dvh, 1rem); color:#636e72;">Balkon</span></div>
+                </div>
+                
+                <h3 style="color:var(--secondary); text-align:center; margin-top:2dvh; font-size:clamp(1.3rem, 2.8dvh, 1.5rem);">🛋️ Furniture (Eşyalar)</h3>
+                <div class="learn-grid">
+                    <div class="learn-card" style="background:#ffeaa7;"><strong>Sofa</strong><br><span style="font-size:clamp(0.9rem, 2dvh, 1rem); color:#636e72;">Kanepe</span></div>
+                    <div class="learn-card" style="background:#ffeaa7;"><strong>Coffee Table</strong><br><span style="font-size:clamp(0.9rem, 2dvh, 1rem); color:#636e72;">Sehpa</span></div>
+                    <div class="learn-card" style="background:#ffeaa7;"><strong>Bed</strong><br><span style="font-size:clamp(0.9rem, 2dvh, 1rem); color:#636e72;">Yatak</span></div>
+                    <div class="learn-card" style="background:#ffeaa7;"><strong>Dollhouse</strong><br><span style="font-size:clamp(0.9rem, 2dvh, 1rem); color:#636e72;">Oyun Evi</span></div>
+                </div>
+
+                <h3 style="color:var(--primary); text-align:center; margin-top:2dvh; font-size:clamp(1.3rem, 2.8dvh, 1.5rem);">🐾 Pets & Body Parts</h3>
+                <div class="learn-grid">
+                    <div class="learn-card" style="background:#e7f3fc;"><strong>Pet</strong><br><span style="font-size:clamp(0.9rem, 2dvh, 1rem); color:#636e72;">Evcil Hayvan</span></div>
+                    <div class="learn-card" style="background:#e7f3fc;"><strong>Dog</strong> 🐶<br><span style="font-size:clamp(0.9rem, 2dvh, 1rem); color:#636e72;">Köpek</span></div>
+                    <div class="learn-card" style="background:#e7f3fc;"><strong>Cat</strong> 🐱<br><span style="font-size:clamp(0.9rem, 2dvh, 1rem); color:#636e72;">Kedi</span></div>
+                    <div class="learn-card" style="background:#e7f3fc;"><strong>Rabbit</strong> 🐰<br><span style="font-size:clamp(0.9rem, 2dvh, 1rem); color:#636e72;">Tavşan</span></div>
+                    <div class="learn-card" style="background:#e7f3fc;"><strong>Bird</strong> 🐦<br><span style="font-size:clamp(0.9rem, 2dvh, 1rem); color:#636e72;">Kuş</span></div>
+                    <div class="learn-card" style="background:#e7f3fc;"><strong>Goldfish</strong> 🐠<br><span style="font-size:clamp(0.9rem, 2dvh, 1rem); color:#636e72;">Japon Balığı</span></div>
+                    <div class="learn-card" style="background:#ff7675; color:white;"><strong>Tail</strong><br><span style="font-size:clamp(0.9rem, 2dvh, 1rem);">Kuyruk</span></div>
+                    <div class="learn-card" style="background:#ff7675; color:white;"><strong>Paw</strong><br><span style="font-size:clamp(0.9rem, 2dvh, 1rem);">Pati</span></div>
+                    <div class="learn-card" style="background:#ff7675; color:white;"><strong>Claw</strong><br><span style="font-size:clamp(0.9rem, 2dvh, 1rem);">Pençe</span></div>
+                    <div class="learn-card" style="background:#ff7675; color:white;"><strong>Whisker</strong><br><span style="font-size:clamp(0.9rem, 2dvh, 1rem);">Bıyık</span></div>
+                </div>
+            `;
+        }
+        document.getElementById('learn-content-screen').style.display = 'flex';
+    }
+
+    function getStarsHTML(score) {
+        if (score === -1) return '<span style="color:#ffeaa7; font-size: clamp(1.2rem, 3dvh, 1.5rem); text-shadow: 0 0 2px #000;">☆☆☆☆☆</span>';
+        let stars = 0;
+        if (score >= 100) stars = 5; else if (score >= 80) stars = 4; else if (score >= 69) stars = 3; else if (score >= 50) stars = 2; else if (score >= 40) stars = 1;
+        let html = '<span style="color:#f1c40f; font-size: clamp(1.2rem, 3dvh, 1.5rem); text-shadow: 0 0 2px #000;">';
+        for(let i=0; i<5; i++) html += i < stars ? "★" : "☆";
+        return html + '</span>';
+    }
+
+    function showGameMenu() { 
+        hideAllScreens(); 
+        const menuHtml = `
+            <h2 style="color:var(--primary); margin-top: 0; font-size: clamp(1.8rem, 4.5dvh, 2.5rem);">🎯 Time to Play!</h2>
+            <p style="margin-bottom: 2dvh; font-size:clamp(1.1rem, 2.5dvh, 1.3rem);">You finished the story. Choose a game to play.</p>
+            <button class="game-menu-btn" onclick="startMCQGame()">1. Multiple Choice Quiz <br> ${getStarsHTML(bestScores.mcq)}</button>
+            <button class="game-menu-btn" onclick="startMatchingGame()">2. Word Matching Game <br> ${getStarsHTML(bestScores.match)}</button>
+            <button class="game-menu-btn" onclick="startSentenceGame()">3. Sentence Builder <br> ${getStarsHTML(bestScores.sentence)}</button>
+            <button class="game-menu-btn" onclick="startTFGame()">4. True or False? <br> ${getStarsHTML(bestScores.tf)}</button>
+            <button class="game-menu-btn" style="background:var(--secondary); margin-top: 1dvh; border: 3px dashed white; box-shadow: none;" onclick="goToStoryStart()">📖 Read the Story Again</button>
+        `;
+        document.getElementById('game-menu-screen').innerHTML = menuHtml;
+        document.getElementById('game-menu-screen').style.display = 'flex'; 
+    }
+
+    function hideAllScreens() {
+        document.getElementById('story-screen').style.display = 'none';
+        document.getElementById('game-menu-screen').style.display = 'none';
+        document.getElementById('game-play-area').style.display = 'none';
+        document.getElementById('game-result-screen').style.display = 'none';
+        document.getElementById('learn-menu-screen').style.display = 'none';
+        document.getElementById('learn-content-screen').style.display = 'none';
+        document.getElementById('main-controls').style.display = 'none';
+    }
+
+    function showResultScreen(percentage) {
+        hideAllScreens(); document.getElementById('game-result-screen').style.display = 'flex';
+        let stars = 0;
+        if (percentage >= 100) stars = 5; else if (percentage >= 80) stars = 4; else if (percentage >= 69) stars = 3; else if (percentage >= 50) stars = 2; else if (percentage >= 40) stars = 1;
+        let starHtml = ""; for(let i=0; i<5; i++) { starHtml += i < stars ? "★" : "☆"; }
+        document.getElementById('result-stars').innerText = starHtml;
+        document.getElementById('result-score-text').innerText = `Başarı Oranı: %${Math.round(percentage)}`;
+        document.getElementById('result-try-again').style.display = percentage < 40 ? 'inline-block' : 'none';
+    }
+
+    function retryCurrentGame() {
+        playSFX('click');
+        if (activeGameType === "mcq") startMCQGame(); 
+        else if (activeGameType === "match") startMatchingGame(); 
+        else if (activeGameType === "sentence") startSentenceGame();
+        else if (activeGameType === "tf") startTFGame();
+    }
+
+    let mcqWords, mcqIndex, mcqErrors, mcqDirection;
+    function startMCQGame() {
+        playSFX('click'); activeGameType = "mcq"; hideAllScreens(); document.getElementById('game-play-area').style.display = 'flex';
+        document.getElementById('game-content').innerHTML = `<div style="text-align: center; margin-top:2dvh;"><h3 class="quiz-title" style="font-size:clamp(1.6rem, 4dvh, 2rem); margin-bottom:3dvh;">Yön Seçin:</h3><button class="game-menu-btn" style="background:var(--secondary);" onclick="initMCQ('en-tr')">English ➔ Türkçe</button><button class="game-menu-btn" style="background:var(--secondary);" onclick="initMCQ('tr-en')">Türkçe ➔ English</button></div>`;
+    }
+    function initMCQ(direction) {
+        playSFX('click'); mcqDirection = direction; mcqWords = [...gameTargetWords].sort(() => Math.random() - 0.5); mcqIndex = 0; mcqErrors = 0; loadMCQQuestion();
+    }
+    function loadMCQQuestion() {
+        if (mcqIndex >= mcqWords.length) { 
+            let pct = Math.max(0, 100 - (mcqErrors / mcqWords.length * 100)); bestScores.mcq = Math.max(bestScores.mcq, pct); 
+            showResultScreen(pct); return; 
+        }
+        let currentEn = mcqWords[mcqIndex]; let currentTr = dictionary[currentEn];
+        let correctAns = formatGameWord(mcqDirection === 'en-tr' ? currentTr : currentEn);
+        let options = [correctAns];
+        while(options.length < 4) {
+            let randEn = gameTargetWords[Math.floor(Math.random() * gameTargetWords.length)];
+            let randAns = formatGameWord(mcqDirection === 'en-tr' ? dictionary[randEn] : randEn);
+            if(!options.includes(randAns)) options.push(randAns);
+        }
+        options.sort(() => Math.random() - 0.5);
+        let qText = formatGameWord(mcqDirection === 'en-tr' ? currentEn : currentTr);
+        let html = `<p style="text-align:center; font-weight:bold; font-size:clamp(1rem, 2.5dvh, 1.2rem); margin: 0 0 1dvh 0; color: #636e72;">Soru ${mcqIndex + 1}/${mcqWords.length}</p>
+                    <div class="mcq-target-word">${qText}</div><div id="quiz-options">`;
+        options.forEach(opt => { html += `<button class="option-btn" onclick="checkMCQ(this, '${opt.replace(/'/g, "\\'")}', '${correctAns.replace(/'/g, "\\'")}')">${opt}</button>`; });
+        html += `</div>`; document.getElementById('game-content').innerHTML = html;
+    }
+    function checkMCQ(btn, selected, correct) {
+        const allBtns = document.querySelectorAll('.option-btn'); allBtns.forEach(b => b.disabled = true);
+        if (selected === correct) { btn.classList.add('correct'); playSFX('correct'); } 
+        else { btn.classList.add('wrong'); playSFX('wrong'); mcqErrors++; allBtns.forEach(b => { if(b.innerText === correct) b.classList.add('correct'); }); }
+        mcqIndex++; setTimeout(loadMCQQuestion, 1200);
+    }
+
+    let matchPool, matchErrors, matchSelection, matchCount;
+    function startMatchingGame() {
+        playSFX('click'); activeGameType = "match"; matchPool = [...gameTargetWords].sort(() => Math.random() - 0.5); matchErrors = 0;
+        hideAllScreens(); document.getElementById('game-play-area').style.display = 'flex'; loadMatchingRound();
+    }
+    function loadMatchingRound() {
+        if(matchPool.length === 0) { 
+            let pct = Math.max(0, 100 - (matchErrors * 4)); bestScores.match = Math.max(bestScores.match, pct); 
+            showResultScreen(pct); return; 
+        } 
+        matchSelection = { type: null, element: null, pair: null }; matchCount = 0;
+        let roundSize = Math.min(5, matchPool.length); let currentWords = matchPool.splice(0, roundSize);
+        let leftCol = [], rightCol = [];
+        currentWords.forEach(en => { leftCol.push({ text: formatGameWord(dictionary[en]), lang: 'tr', pair: en }); rightCol.push({ text: formatGameWord(en), lang: 'en', pair: en }); });
+        leftCol.sort(() => Math.random() - 0.5); rightCol.sort(() => Math.random() - 0.5);
+        let html = `<h3 class="quiz-title">Eşleştir (Kalan: ${matchPool.length + roundSize})</h3><div class="matching-grid">`;
+        for(let i=0; i<roundSize; i++) {
+            html += `<div class="match-box" data-lang="tr" data-pair="${leftCol[i].pair}" onclick="handleMatch(this, ${roundSize})">${leftCol[i].text}</div>`;
+            html += `<div class="match-box" data-lang="en" data-pair="${rightCol[i].pair}" onclick="handleMatch(this, ${roundSize})">${rightCol[i].text}</div>`;
+        }
+        html += `</div><p id="match-feedback" style="text-align:center; height:3dvh; margin-top:2dvh; font-weight:bold; font-size:clamp(1.1rem, 2.5dvh, 1.3rem); color:var(--correct);"></p>`;
+        document.getElementById('game-content').innerHTML = html;
+    }
+    
+    function createParticles(el) {
+        const rect = el.getBoundingClientRect(); const appRect = document.getElementById('app').getBoundingClientRect();
+        const x = rect.left - appRect.left + rect.width / 2; const y = rect.top - appRect.top + rect.height / 2;
+        for(let i=0; i<4; i++) {
+            let p = document.createElement('div'); p.innerHTML = '✨'; p.className = 'particle';
+            p.style.left = (x + (Math.random()*30 - 15)) + 'px'; p.style.top = (y + (Math.random()*20 - 10)) + 'px';
+            document.getElementById('app').appendChild(p); setTimeout(() => p.remove(), 1000);
+        }
+    }
+
+    function handleMatch(el, targetCount) {
+        if (el.classList.contains('matched')) return; playSFX('click');
+        let lang = el.getAttribute('data-lang'); let pair = el.getAttribute('data-pair');
+        if (matchSelection.element === el) { el.classList.remove('selected'); matchSelection = { type: null, element: null, pair: null }; return; }
+        if (!matchSelection.element) { el.classList.add('selected'); matchSelection = { type: lang, element: el, pair: pair }; } 
+        else {
+            if (matchSelection.type === lang) { matchSelection.element.classList.remove('selected'); el.classList.add('selected'); matchSelection = { type: lang, element: el, pair: pair }; return; }
+            if (matchSelection.pair === pair) {
+                playSFX('correct'); el.classList.add('matched'); matchSelection.element.classList.add('matched'); matchCount++;
+                createParticles(el); createParticles(matchSelection.element);
+                if (matchCount === targetCount) { document.getElementById('match-feedback').innerText = "Grup tamamlandı! Sonraki..."; setTimeout(loadMatchingRound, 1000); }
+            } else {
+                playSFX('wrong'); matchErrors++; let el1 = matchSelection.element; let el2 = el; 
+                el2.classList.add('selected'); el2.style.borderColor = "var(--wrong)"; el1.style.borderColor = "var(--wrong)";
+                setTimeout(() => { el2.classList.remove('selected'); el2.style.borderColor = ""; el1.classList.remove('selected'); el1.style.borderColor = ""; }, 600);
+            }
+            matchSelection = { type: null, element: null, pair: null };
+        }
+    }
+
+    const sentenceQuestions = [
+        { img: 'max_dog.png', target: "It has got big paws." },
+        { img: 'mimi_cat.png', target: "It has got lovely whiskers." },
+        { img: 'fluffy_rabbit.png', target: "It has got a small tail." },
+        { img: 'odie_bird.png', target: "It has got a pink beak." },
+        { img: 'bubble_fish.png', target: "It has got a beautiful tail." }
+    ];
+
+    let activeSentenceQuestions, senIndex, senErrors, targetWordsArray, currentBuiltSentenceArray;
+    let totalSentenceWords = 0;
+
+    function startSentenceGame() {
+        playSFX('click'); activeGameType = "sentence"; senIndex = 0; senErrors = 0;
+        activeSentenceQuestions = [...sentenceQuestions].sort(() => Math.random() - 0.5);
+        totalSentenceWords = activeSentenceQuestions.reduce((sum, q) => sum + q.target.split(" ").length, 0);
+        hideAllScreens(); document.getElementById('game-play-area').style.display = 'flex'; loadSentenceLevel();
+    }
+
+    function loadSentenceLevel() {
+        if(senIndex >= activeSentenceQuestions.length) { 
+            let pct = Math.max(0, 100 - (senErrors / totalSentenceWords * 100)); bestScores.sentence = Math.max(bestScores.sentence, pct); 
+            showResultScreen(pct); return; 
+        }
+        const q = activeSentenceQuestions[senIndex]; targetWordsArray = q.target.split(" "); currentBuiltSentenceArray = [];
+        let displayBank = targetWordsArray.map(w => {
+            let cleanW = w.replace('.', '').toLowerCase();
+            return { original: w, display: cleanW };
+        });
+        displayBank.sort(() => Math.random() - 0.5); 
+        
+        let html = `<p style="text-align:center; font-weight:bold; font-size:clamp(1rem, 2.5dvh, 1.2rem); margin: 0 0 1dvh 0; color: #636e72;">Soru ${senIndex + 1}/${activeSentenceQuestions.length}</p>
+            <h3 class="quiz-title">Put the words in order!</h3>
+            <img src="images/${q.img}" class="sentence-img" onerror="this.style.display='none'">
+            <div class="dialogue-box"><div><strong>A:</strong> What has it got?</div>
+            <div style="margin-top:1dvh;"><strong>B:</strong> <span id="sen-drop-area" class="drop-area">...</span></div></div>
+            <div class="word-bank">`;
+        displayBank.forEach(item => { html += `<span class="word-chip" onclick="handleSentenceClick(this, '${item.display.replace(/'/g, "\\'")}')">${item.display}</span>`; });
+        html += `</div>`; document.getElementById('game-content').innerHTML = html;
+    }
+
+    function handleSentenceClick(el, clickedDisplayWord) {
+        if (el.style.visibility === 'hidden') return; 
+        let expectedOriginal = targetWordsArray[currentBuiltSentenceArray.length];
+        let expectedDisplay = expectedOriginal.replace('.', '').toLowerCase();
+
+        if (clickedDisplayWord === expectedDisplay) {
+            playSFX('click'); el.style.visibility = 'hidden'; 
+            let wordToAdd = expectedOriginal.replace('.', '');
+            if (currentBuiltSentenceArray.length === 0) wordToAdd = wordToAdd.charAt(0).toUpperCase() + wordToAdd.slice(1);
+            currentBuiltSentenceArray.push(wordToAdd);
+            let builtStr = currentBuiltSentenceArray.join(" ");
+            if (currentBuiltSentenceArray.length === targetWordsArray.length) { builtStr += "."; document.getElementById('sen-drop-area').style.color = "var(--correct)"; playSFX('correct'); }
+            document.getElementById('sen-drop-area').innerText = builtStr;
+            if (currentBuiltSentenceArray.length === targetWordsArray.length) { setTimeout(() => { senIndex++; loadSentenceLevel(); }, 1200); }
+        } else {
+            playSFX('wrong'); senErrors++; el.classList.add('shake-wrong'); setTimeout(() => { el.classList.remove('shake-wrong'); }, 400);
+        }
+    }
+
+    const allTFQuestions = [
+        { q: "Aras has got four pets.", a: false, img: "tf_aras_pets.png", exp: "<strong>YANLIŞ!</strong><br><br>Hikayede <strong>\"They have got five pets\"</strong> (Onların beş evcil hayvanı var) deniliyor." },
+        { q: "Max the dog has got a long tail.", a: true, img: "tf_max.png", exp: "<strong>DOĞRU!</strong><br><br>Max'ten bahsedilirken <strong>\"It has got big paws and a long tail\"</strong> cümlesi kullanılıyor." },
+        { q: "Mimi the cat is in the sitting room.", a: false, img: "tf_mimi_tree.png", exp: "<strong>YANLIŞ!</strong><br><br>Hikayenin sonunda Mimi'nin nerede olduğunu buluyorlar: <strong>\"Surprise! Mimi is in the tree!\"</strong> (Sürpriz! Mimi ağaçta!)" },
+        { q: "Odie the bird is green.", a: true, img: "tf_bird.png", exp: "<strong>DOĞRU!</strong><br><br>Kuşu tanıtırken <strong>\"Odie the bird is green\"</strong> (Kuş Odie yeşildir) deniliyor." },
+        { q: "Fluffy the rabbit is on the bed.", a: true, img: "tf_bed.png", exp: "<strong>DOĞRU!</strong><br><br>Anne yatak odasına baktığında <strong>\"Fluffy is on the bed\"</strong> (Fluffy yatağın üzerinde) cümlesi geçiyor." }
+    ];
+    
+    let activeTFQuestions, tfIndex, tfErrors;
+
+    function startTFGame() {
+        playSFX('click'); activeGameType = "tf"; tfIndex = 0; tfErrors = 0;
+        activeTFQuestions = [...allTFQuestions].sort(() => Math.random() - 0.5);
+        hideAllScreens(); document.getElementById('game-play-area').style.display = 'flex'; loadTFQuestion();
+    }
+
+    function loadTFQuestion() {
+        if(tfIndex >= activeTFQuestions.length) { 
+            let pct = Math.max(0, 100 - (tfErrors / activeTFQuestions.length * 100)); bestScores.tf = Math.max(bestScores.tf, pct); 
+            showResultScreen(pct); return; 
+        }
+        const q = activeTFQuestions[tfIndex];
+        
+        let html = `
+            <p style="text-align:center; font-weight:bold; font-size:clamp(1rem, 2.5dvh, 1.2rem); margin: 0 0 1dvh 0; color: #636e72;">Soru ${tfIndex + 1}/${activeTFQuestions.length}</p>
+            <img src="images/${q.img}" style="width: 100%; max-height: 22dvh; aspect-ratio: 16/9; object-fit: contain; border-radius: 12px; margin: 0 auto 1dvh auto; display:block;" onerror="this.style.display='none'">
+            <div id="tf-question-box" class="quiz-question">"${q.q}"</div>
+            <div id="tf-options">
+                <button class="option-btn" onclick="checkTFAnswer(this, true)">True (Doğru)</button>
+                <button class="option-btn" onclick="checkTFAnswer(this, false)">False (Yanlış)</button>
+            </div>
+            <div id="tf-actions" class="tf-actions" style="display:none;"></div>
+        `;
+        document.getElementById('game-content').innerHTML = html;
+    }
+
+    function checkTFAnswer(btn, selectedAns) {
+        const q = activeTFQuestions[tfIndex]; const allBtns = document.querySelectorAll('#tf-options .option-btn');
+        allBtns.forEach(b => b.disabled = true); 
+
+        if (selectedAns === q.a) { btn.classList.add('correct'); playSFX('correct'); } 
+        else {
+            btn.classList.add('wrong'); tfErrors++; playSFX('wrong');
+            document.getElementById('tf-question-box').classList.add('wrong-border');
+            allBtns.forEach(b => { if((b.innerText.includes("True") && q.a === true) || (b.innerText.includes("False") && q.a === false)) b.classList.add('correct'); });
+        }
+
+        let actionsHtml = `<button class="btn-next-question" onclick="nextTFQuestion()">Sonraki Soru ➔</button>`;
+        let safeExp = q.exp.replace(/'/g, "\\'").replace(/"/g, '&quot;'); 
+        
+        if (q.a === false) actionsHtml += `<button class="btn-explain" onclick="showExplanationModal('⚠️ Neden Yanlış?', '${safeExp}')">⚠️ Neden Yanlış?</button>`;
+        else actionsHtml += `<button class="btn-explain-true" onclick="showExplanationModal('✅ Neden Doğru?', '${safeExp}')">✅ Neden Doğru?</button>`;
+        
+        let actionsDiv = document.getElementById('tf-actions'); actionsDiv.innerHTML = actionsHtml; actionsDiv.style.display = 'flex';
+    }
+
+    function nextTFQuestion() { playSFX('click'); tfIndex++; loadTFQuestion(); }
+
+    // KLAVYE KISAYOLLARINI ENGELLEME (Geliştirici modunu ve kaydetmeyi kısıtlar)
+    document.addEventListener('contextmenu', function(e) {
+        e.preventDefault();
+    });
+
+    document.onkeydown = function(e) {
+        if (e.keyCode === 123) { return false; } // F12
+        if (e.ctrlKey && e.shiftKey && e.keyCode === 73) { return false; } // Ctrl+Shift+I
+        if (e.ctrlKey && e.shiftKey && e.keyCode === 74) { return false; } // Ctrl+Shift+J
+        if (e.ctrlKey && e.shiftKey && e.keyCode === 67) { return false; } // Ctrl+Shift+C
+        if (e.ctrlKey && e.keyCode === 85) { return false; } // Ctrl+U
+        if (e.ctrlKey && e.keyCode === 83) { return false; } // Ctrl+S
+        if (e.ctrlKey && e.keyCode === 80) { return false; } // Ctrl+P
+    };
+
+    updateUI();
+</script>
+</body>
+</html>
